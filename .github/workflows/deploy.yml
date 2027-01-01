@@ -60,3 +60,19 @@ jobs:
           except Exception as exc:
               sys.exit("FTPS read-only preflight failed: " + type(exc).__name__)
           PY
+
+      - name: Preview actual incremental deployment (never write)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+        with:
+          server: srv920.hstgr.io
+          username: ${{ secrets.HOSTINGER_SRINITHI_FTPS_USER }}
+          password: ${{ secrets.HOSTINGER_SRINITHI_FTPS_PASSWORD }}
+          protocol: ftps
+          port: 21
+          security: strict
+          local-dir: dist/
+          server-dir: /
+          state-name: .ftp-deploy-srinithi-unlimited-v1.json
+          dangerous-clean-slate: false
+          dry-run: true
+          log-level: standard
