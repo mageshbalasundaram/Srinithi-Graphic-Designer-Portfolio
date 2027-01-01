@@ -3,7 +3,7 @@ name: Deploy React Portfolio to Hostinger
 on:
   push:
     branches:
-      - main
+      - chore/hostinger-ftps-preflight
 
 jobs:
   deploy:
@@ -24,7 +24,7 @@ jobs:
       - name: Build project
         run: npm run build
 
-      - name: Upload to Hostinger via FTP
+      - name: Hostinger FTPS strict-certificate dry run
         uses: SamKirkland/FTP-Deploy-Action@v4.3.4
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -32,3 +32,8 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: dist/
           server-dir: /public_html/
+          protocol: ftps
+          security: strict
+          dry-run: true
+          log-level: minimal
+          dangerous-clean-slate: false
