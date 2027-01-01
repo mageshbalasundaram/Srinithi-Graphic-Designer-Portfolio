@@ -1,39 +1,62 @@
-name: Deploy React Portfolio to Hostinger
-
+name: Hostinger scoped FTPS connection test
 on:
   push:
     branches:
       - chore/hostinger-ftps-preflight
-
+permissions:
+  contents: read
 jobs:
-  deploy:
+  preflight:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Install dependencies
         run: npm install
-
       - name: Build project
         run: npm run build
-
-      - name: Hostinger FTPS strict-certificate dry run
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: dist/
-          server-dir: /public_html/
-          protocol: ftps
-          security: strict
-          dry-run: true
-          log-level: minimal
-          dangerous-clean-slate: false
+      - name: Test strict FTPS and restricted site root (read only)
+        env:
+          FTPS_USER: ${{ secrets.HOSTINGER_SRINITHI_FTPS_USER }}
+          FTPS_PASSWORD: ${{ secrets.HOSTINGER_SRINITHI_FTPS_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os, ssl, ftplib, sys
+          user = os.environ.get("FTPS_USER", "")
+          password = os.environ.get("FTPS_PASSWORD", "")
+          if not user or not password:
+              sys.exit("Missing dedicated FTPS secrets. No connection made.")
+          context = ssl.create_default_context()
+          try:
+              with ftplib.FTP_TLS(context=context, timeout=30) as ftp:
+                  ftp.connect("srv920.hstgr.io", 21)
+                  ftp.auth()
+                  print("Strict certificate-verified TLS established.")
+                  ftp.login(user, password)
+                  ftp.prot_p()
+                  ftp.cwd("/")
+                  root = ftp.pwd()
+                  if root != "/":
+                      sys.exit("Unexpected root. No changes made.")
+                  expected = {"index.html", "assets", "fonts", "sitemap.xml"}
+                  names = {os.path.basename(p.rstrip("/")) for p in ftp.nlst()}
+                  if not expected.issubset(names):
+                      sys.exit("Expected portfolio files not found. No changes made.")
+                  try:
+                      ftp.cwd("..")
+                  except ftplib.error_perm:
+                      pass
+                  if ftp.pwd() != root:
+                      sys.exit("FTP account escaped its root. Stop.")
+                  ftp.voidcmd("TYPE I")
+                  if not (ftp.size("index.html") or 0) > 0:
+                      sys.exit("Portfolio homepage file missing or empty.")
+                  ftp.quit()
+                  print("Authentication, encrypted data channel, site files and root confinement verified. No upload, delete, or permission changes.")
+          except Exception as exc:
+              sys.exit("FTPS read-only preflight failed: " + type(exc).__name__)
+          PY
